@@ -1,0 +1,230 @@
+import json
+import secrets
+from urllib.parse import urlencode
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.responses import RedirectResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import get_current_user
+from app.core.config import get_settings
+from app.core.database import get_db
+from app.core.rate_limit import auth_rate_limiter, rate_limit_dependency
+from app.core.security import create_session_token, generate_csrf_token
+from app.models.user import User
+from app.schemas import LoginRequest, RegisterRequest
+from app.services.auth_service import (
+    authenticate_local_user,
+    ensure_user_settings,
+    register_local_user,
+    upsert_google_user,
+)
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def _set_session_cookie(response: Response, user: User) -> str:
+    settings = get_settings()
+    token = create_session_token(user.id, user.email)
+    is_prod = settings.APP_ENV == "production"
+    # Cross-site Netlify -> Render cookies require SameSite=None and Secure=True in production
+    samesite_policy = "none" if is_prod else "lax"
+    response.set_cookie(
+        key=settings.SESSION_COOKIE_NAME,
+        value=token,
+        httponly=True,
+        samesite=samesite_policy,
+        secure=is_prod,
+        max_age=settings.SESSION_MAX_AGE_SECONDS,
+        path="/",
+    )
+    response.set_cookie(
+        key="onespace_csrf",
+        value=generate_csrf_token(),
+        httponly=False,
+        samesite=samesite_policy,
+        secure=is_prod,
+        max_age=settings.SESSION_MAX_AGE_SECONDS,
+        path="/",
+    )
+    return token
+
+
+def _serialize_user(user: User, settings_obj) -> dict:
+    return {
+        "id": user.id,
+        "email": user.email,
+        "name": user.name,
+        "avatar_url": user.avatar_url,
+        "auth_provider": user.auth_provider,
+        "created_at": user.created_at,
+        "settings": {
+            "theme": settings_obj.theme,
+            "default_provider_slug": settings_obj.default_provider_slug,
+            "default_model_id": settings_obj.default_model_id,
+            "routing_mode": settings_obj.routing_mode,
+            "auto_fallback_enabled": settings_obj.auto_fallback_enabled,
+            "require_fallback_confirmation": settings_obj.require_fallback_confirmation,
+            "preferred_fallback_providers": json.loads(settings_obj.preferred_fallback_providers_json),
+            "max_estimated_request_cost_usd": settings_obj.max_estimated_request_cost_usd,
+        },
+    }
+
+
+@router.get("/config")
+async def auth_config():
+    settings = get_settings()
+    return {
+        "google_oauth_enabled": settings.google_oauth_configured,
+        "dev_auth_enabled": settings.ENABLE_DEV_AUTH,
+    }
+
+
+@router.post("/register", dependencies=[Depends(rate_limit_dependency(auth_rate_limiter))])
+async def register(
+    body: RegisterRequest, response: Response, db: AsyncSession = Depends(get_db)
+):
+    settings = get_settings()
+    if not settings.ENABLE_DEV_AUTH:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Local registration is disabled. Please sign in with Google.",
+        )
+    try:
+        user = await register_local_user(
+            db, email=body.email, name=body.name, password=body.password
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    user_settings = await ensure_user_settings(db, user.id)
+    _set_session_cookie(response, user)
+    return {"user": _serialize_user(user, user_settings)}
+
+
+@router.post("/login", dependencies=[Depends(rate_limit_dependency(auth_rate_limiter))])
+async def login(
+    body: LoginRequest, response: Response, db: AsyncSession = Depends(get_db)
+):
+    settings = get_settings()
+    if not settings.ENABLE_DEV_AUTH:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Local login is disabled. Please sign in with Google.",
+        )
+    user = await authenticate_local_user(db, email=body.email, password=body.password)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password.",
+        )
+    user_settings = await ensure_user_settings(db, user.id)
+    _set_session_cookie(response, user)
+    return {"user": _serialize_user(user, user_settings)}
+
+
+@router.post("/logout")
+async def logout(response: Response):
+    settings = get_settings()
+    is_prod = settings.APP_ENV == "production"
+    samesite_policy = "none" if is_prod else "lax"
+    response.delete_cookie(
+        settings.SESSION_COOKIE_NAME, path="/", samesite=samesite_policy, secure=is_prod
+    )
+    response.delete_cookie(
+        "onespace_csrf", path="/", samesite=samesite_policy, secure=is_prod
+    )
+    return {"ok": True}
+
+
+@router.get("/me")
+async def me(
+    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
+    user_settings = await ensure_user_settings(db, user.id)
+    return {"user": _serialize_user(user, user_settings)}
+
+
+@router.get("/google/login")
+async def google_login():
+    settings = get_settings()
+    if not settings.google_oauth_configured:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Google OAuth is not configured on this server. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.",
+        )
+    state = secrets.token_urlsafe(24)
+    params = urlencode(
+        {
+            "client_id": settings.GOOGLE_CLIENT_ID,
+            "redirect_uri": settings.GOOGLE_REDIRECT_URI,
+            "response_type": "code",
+            "scope": "openid email profile",
+            "access_type": "offline",
+            "prompt": "consent",
+            "state": state,
+        }
+    )
+    resp = RedirectResponse(url=f"https://accounts.google.com/o/oauth2/v2/auth?{params}")
+    resp.set_cookie(
+        "oauth_state",
+        state,
+        httponly=True,
+        samesite="lax",
+        secure=settings.APP_ENV == "production",
+        max_age=600,
+    )
+    return resp
+
+
+@router.get("/google/callback")
+async def google_callback(
+    request: Request,
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+    db: AsyncSession = Depends(get_db),
+):
+    settings = get_settings()
+    if error or not code:
+        return RedirectResponse(url=f"{settings.FRONTEND_URL}/signin?error=google_auth_failed")
+
+    expected_state = request.cookies.get("oauth_state")
+    if not expected_state or expected_state != state:
+        return RedirectResponse(url=f"{settings.FRONTEND_URL}/signin?error=invalid_oauth_state")
+
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        token_resp = await client.post(
+            "https://oauth2.googleapis.com/token",
+            data={
+                "code": code,
+                "client_id": settings.GOOGLE_CLIENT_ID,
+                "client_secret": settings.GOOGLE_CLIENT_SECRET,
+                "redirect_uri": settings.GOOGLE_REDIRECT_URI,
+                "grant_type": "authorization_code",
+            },
+        )
+        if token_resp.status_code != 200:
+            return RedirectResponse(url=f"{settings.FRONTEND_URL}/signin?error=google_token_error")
+        tokens = token_resp.json()
+
+        userinfo_resp = await client.get(
+            "https://www.googleapis.com/oauth2/v3/userinfo",
+            headers={"Authorization": f"Bearer {tokens['access_token']}"},
+        )
+        if userinfo_resp.status_code != 200:
+            return RedirectResponse(url=f"{settings.FRONTEND_URL}/signin?error=google_userinfo_error")
+        profile = userinfo_resp.json()
+
+    user = await upsert_google_user(
+        db,
+        google_sub=profile["sub"],
+        email=profile["email"],
+        name=profile.get("name", profile["email"].split("@")[0]),
+        avatar_url=profile.get("picture"),
+    )
+    redirect = RedirectResponse(url=f"{settings.FRONTEND_URL}/dashboard")
+    _set_session_cookie(redirect, user)
+    redirect.delete_cookie("oauth_state")
+    return redirect

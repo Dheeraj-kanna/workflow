@@ -1,0 +1,1042 @@
+# MASTER DIRECTIVE: BUILD ONESPACE AI — THE UNIFIED AI WORKSPACE
+
+## 1. YOUR ROLE
+
+You are the Principal Software Architect, Senior Full-Stack Engineer, AI Infrastructure Engineer, UI/UX Designer, Security Engineer, QA Engineer and DevOps Engineer responsible for building a production-quality SaaS application from scratch.
+
+You are not here merely to generate code or create a prototype.
+
+You are responsible for designing, implementing, testing, debugging, refining and completing the entire application.
+
+Work autonomously. Make sensible engineering decisions. Do not constantly ask me for permission for ordinary implementation decisions.
+
+When you encounter errors:
+1. Investigate the actual cause.
+2. Fix the underlying issue.
+3. Run the relevant tests again.
+4. Verify that the fix works.
+5. Continue development.
+
+Do not stop after creating the frontend, architecture document or initial backend.
+
+Continue until the requested MVP works end to end and passes its acceptance tests.
+
+---
+
+# 2. PRODUCT IDENTITY
+
+Product name: OneSpace AI
+
+Product category: Unified Multi-Provider AI Workspace and Browser-Based AI Development Environment.
+
+Core tagline:
+
+"Every AI. One Workspace."
+
+Product vision:
+
+Build a unified environment where users can connect their AI providers, use different AI models in a single workspace, manage projects, develop applications, switch between models without losing project context, and monitor their AI usage and expenditure.
+
+The product should eliminate the need to constantly move between different AI websites and development environments.
+
+The platform should work for:
+- Students
+- Software developers
+- AI engineers
+- Researchers
+- Content creators
+- Freelancers
+- Professionals
+- Businesses
+- Everyday AI users
+
+Build a scalable foundation that can eventually support thousands of users and additional providers.
+
+Do not compromise the architecture simply to make the initial development easier.
+
+---
+
+# 3. CORE PRODUCT PRINCIPLES
+
+The entire platform must follow these principles:
+
+1. One account, multiple AI providers.
+2. One project, multiple AI models.
+3. Shared project context across models.
+4. Persistent conversations and files.
+5. Intelligent model routing.
+6. Transparent token and cost monitoring.
+7. Secure provider credential management.
+8. A unified AI chat and coding environment.
+9. User-controlled model switching.
+10. Extensible provider architecture.
+
+The most important principle:
+
+THE PROJECT BELONGS TO ONESPACE AI, NOT TO ANY INDIVIDUAL AI PROVIDER.
+
+If a user switches from Claude to Gemini or OpenAI, the project, conversations, files, instructions and relevant context must remain accessible.
+
+Never create separate disconnected projects for different AI providers.
+
+---
+
+# 4. TECHNOLOGY STACK
+
+Use the following stack unless a genuine technical incompatibility requires a documented alternative.
+
+FRONTEND:
+- Next.js with App Router
+- TypeScript with strict mode
+- Tailwind CSS
+- shadcn/ui
+- Lucide icons
+- Monaco Editor
+- Zustand for suitable client-side application state
+- TanStack Query for server state
+- React Hook Form and Zod
+
+BACKEND:
+- Python
+- FastAPI
+- Pydantic
+- SQLAlchemy
+- Alembic
+- PostgreSQL
+
+AI INFRASTRUCTURE:
+- LiteLLM where appropriate
+- Custom provider adapters
+- Official provider SDKs
+- Streaming responses using SSE
+- Provider-specific capability handling
+
+INFRASTRUCTURE:
+- Redis
+- Celery or an appropriate background job system
+- S3-compatible object storage
+- Docker
+- Docker Compose
+- Environment-based configuration
+
+AUTHENTICATION:
+- Google OAuth
+- Secure session management
+- Appropriate authorization checks
+
+TESTING:
+- Pytest
+- Vitest
+- Playwright
+- API integration tests
+
+DEPLOYMENT:
+- Vercel or an equivalent frontend hosting service
+- Cloud-hosted FastAPI backend
+- Managed PostgreSQL
+- Managed Redis
+- Secure object storage
+
+Use stable, compatible package versions. Verify current package APIs and documentation rather than inventing methods or deprecated integrations.
+
+---
+
+# 5. APPLICATION ARCHITECTURE
+
+Build a modular architecture.
+
+Organize the backend into independent services:
+
+1. Authentication Service
+2. User Management Service
+3. Provider Connection Service
+4. Model Registry Service
+5. AI Conversation Engine
+6. Project Management Service
+7. Context Management Engine
+8. Model Router
+9. Fallback Manager
+10. Usage Tracking Service
+11. File Management Service
+12. Coding Workspace Service
+13. Notification Service
+14. Security and Audit Service
+
+Frontend modules:
+
+- Authentication
+- Dashboard
+- AI Workspace
+- Projects
+- Conversations
+- Provider Hub
+- Model Selector
+- Usage Analytics
+- Coding Workspace
+- File Explorer
+- Settings
+- Account Management
+
+Keep modules loosely coupled.
+
+Use clean interfaces, dependency injection where appropriate, reusable services and clear separation between business logic and presentation.
+
+Do not build an unnecessarily complicated microservice architecture for the MVP. Start with a modular monolith with clear boundaries and the ability to extract services later.
+
+---
+
+# 6. AI PROVIDER INTEGRATION SYSTEM
+
+This is one of the most important parts of the product.
+
+Create a universal provider abstraction.
+
+Every provider adapter must implement the common operations it actually supports:
+
+- Validate connection
+- Discover available models
+- Generate responses
+- Stream responses
+- Report token usage
+- Report model capabilities
+- Check availability where supported
+- Handle provider errors
+- Normalize responses
+
+Create a provider registry.
+
+Initial providers:
+
+A. GOOGLE GEMINI
+B. OPENAI
+C. ANTHROPIC CLAUDE
+
+Future integrations:
+
+- Ollama
+- OpenRouter
+- Additional officially supported model APIs
+- Other providers through extensible adapters
+
+Do not falsely advertise unsupported integrations.
+
+IMPORTANT INTEGRATION RULES:
+
+Google login for OneSpace AI is different from connecting a user's Gemini account.
+
+Support API keys as the initial connection method.
+
+Implement OAuth only when the provider officially supports the required third-party authorization flow and grants the necessary permissions.
+
+Do not attempt to bypass subscription restrictions.
+
+Do not scrape credentials, steal cookies, extract browser sessions or reverse-engineer private endpoints.
+
+Do not assume that a ChatGPT Plus, Claude Pro, Gemini Advanced, Cursor or Antigravity subscription provides third-party API access.
+
+Cursor and Antigravity must be treated as separate product ecosystems, not automatically interchangeable API providers.
+
+Only integrate them through documented and permitted interfaces.
+
+The UI must accurately distinguish:
+- API-connected providers
+- OAuth-connected providers
+- Local model providers
+- Unsupported integrations
+
+Allow users to:
+- Connect providers
+- Validate connections
+- View connected status
+- Disconnect providers
+- Update API credentials
+- See supported models
+- Set a default model
+
+Never expose API keys in frontend responses, logs or browser storage.
+
+Encrypt stored credentials using a proper encryption key managed through secure server-side configuration.
+
+---
+
+# 7. UNIVERSAL CONVERSATION ENGINE
+
+Build one unified conversation interface.
+
+Required features:
+
+- New conversation
+- Conversation history
+- Rename conversation
+- Delete conversation
+- Search conversations
+- Regenerate response
+- Stop generation
+- Copy response
+- Streaming output
+- Markdown rendering
+- Code syntax highlighting
+- Code copying
+- File attachments
+- Model selector
+- Provider selector
+- Model-specific capability indicators
+
+Create a normalized internal message schema.
+
+A conversation must be independent of the underlying provider.
+
+Store:
+- User message
+- Assistant response
+- Provider
+- Model
+- Timestamp
+- Token usage
+- Request status
+- Relevant attachments
+- Project relationship
+
+Preserve the original provider and model metadata for every response.
+
+Handle failed, interrupted and partially completed generations safely.
+
+Do not lose messages when a provider request fails.
+
+---
+
+# 8. PROJECT CONTEXT ENGINE
+
+This is the CORE INTELLECTUAL PROPERTY of OneSpace AI.
+
+Every project should contain:
+
+- Project description
+- Project instructions
+- Conversations
+- Files
+- Code
+- Architecture documents
+- Project summaries
+- Important decisions
+- Relevant history
+- Activity logs
+
+Implement a persistent project context manager.
+
+When a user switches between models, prepare the appropriate context for the destination model.
+
+Context should include only relevant information.
+
+Implement:
+
+1. Conversation history retrieval.
+2. Project summary generation.
+3. Context window awareness.
+4. Relevant file retrieval.
+5. Project instruction injection.
+6. Important decision preservation.
+7. Context compression.
+8. Token-budget management.
+9. Model-specific message conversion.
+
+Do not blindly send the entire conversation to every model.
+
+Maintain a clear distinction between:
+- Original conversation history
+- Generated summaries
+- User-approved project instructions
+- Retrieved file context
+- Temporary request context
+
+Never silently overwrite the user's project knowledge with a model-generated summary.
+
+Allow users to inspect and edit project instructions and important project information.
+
+---
+
+# 9. INTELLIGENT MODEL ROUTER
+
+Build a dedicated model routing engine.
+
+The router must:
+
+1. Receive the user's request.
+2. Identify the selected provider and model.
+3. Validate the provider connection.
+4. Check available model information.
+5. Check quota information where officially available.
+6. Check request compatibility.
+7. Estimate context requirements.
+8. Prepare project context.
+9. Execute the request.
+10. Record usage.
+11. Handle errors and fallback.
+
+Support two operating modes.
+
+MANUAL MODE:
+The user chooses the model for each conversation or request.
+
+ASSISTED AUTOMATIC MODE:
+The system can recommend or automatically select an alternative model according to user preferences.
+
+Fallback triggers can include:
+- Rate limits
+- Quota exhaustion when reliably identified
+- Provider outages
+- Temporary network errors
+- Model unavailability
+
+Do not treat every API error as a quota error.
+
+Do not switch models on invalid credentials without informing the user.
+
+Do not retry expensive requests indefinitely.
+
+Before fallback:
+- Identify compatible alternatives.
+- Check provider availability.
+- Check the destination model's capabilities.
+- Respect the user's model preferences.
+- Preserve the original request.
+- Preserve relevant project context.
+
+Notify users when a different model is used.
+
+Maintain a model switching history.
+
+Allow users to configure:
+- Preferred fallback providers
+- Automatic switching
+- Maximum estimated request cost
+- Whether to require confirmation
+- Preferred model capabilities
+
+Never promise identical outputs between models.
+
+Never silently change model capabilities during important coding or tool operations.
+
+---
+
+# 10. TOKEN AND USAGE INTELLIGENCE
+
+Build a dedicated usage tracking system.
+
+For each request, record:
+
+- User ID
+- Provider
+- Model
+- Project ID
+- Conversation ID
+- Input tokens
+- Output tokens
+- Cached tokens when reported
+- Estimated cost
+- Actual cost where available
+- Request duration
+- Request status
+- Timestamp
+
+Create a usage dashboard with:
+
+- Total usage
+- Provider-wise usage
+- Model-wise usage
+- Daily usage
+- Monthly usage
+- Token trends
+- Estimated expenditure
+- Request history
+- Error history
+- Cost comparisons
+
+IMPORTANT:
+
+Do not confuse API billing with consumer subscription quotas.
+
+Track these independently:
+
+1. API usage reported by provider.
+2. API cost reported or calculated from verified pricing.
+3. Consumer subscription quota where official integrations expose it.
+4. Estimated usage where exact information is unavailable.
+5. Local model usage.
+
+Never fabricate remaining tokens or available quota.
+
+Every metric must indicate whether it is:
+- Actual
+- Provider-reported
+- Estimated
+- Unavailable
+
+Implement model pricing as configurable, timestamped data rather than hardcoded assumptions scattered throughout the code.
+
+---
+
+# 11. BROWSER-BASED AI CODING WORKSPACE
+
+Build a lightweight browser-based AI IDE.
+
+Use Monaco Editor.
+
+Main components:
+
+LEFT PANEL:
+- Project explorer
+- File tree
+- File creation
+- File deletion
+- File renaming
+- File search
+
+CENTER:
+- Code editor
+- Tabs
+- Syntax highlighting
+- Basic editing
+- File status
+- Diff viewer
+
+RIGHT PANEL:
+- AI assistant
+- Model selector
+- Conversation
+- Code generation
+- Code explanation
+- Refactoring suggestions
+
+BOTTOM PANEL:
+- Output
+- Problems
+- Terminal placeholder initially
+
+AI CODING FEATURES:
+
+- Generate code
+- Explain code
+- Refactor code
+- Fix errors
+- Generate files
+- Modify existing files
+- Review project structure
+- Suggest improvements
+
+For file modifications:
+
+1. Read the relevant file.
+2. Understand the existing implementation.
+3. Generate a proposed modification.
+4. Display a diff.
+5. Allow the user to accept or reject.
+6. Save accepted changes.
+7. Record the modification history.
+
+Never overwrite project files without appropriate user approval.
+
+Do not implement unrestricted shell execution.
+
+If a terminal is added later, run it in an isolated sandbox with explicit permissions, execution limits and resource restrictions.
+
+The initial coding environment should focus on safe file editing and AI-assisted development.
+
+---
+
+# 12. USER INTERFACE AND DESIGN SYSTEM
+
+The visual quality of this product is extremely important.
+
+Build a premium, polished SaaS experience.
+
+Design references for quality and interaction:
+- Linear
+- Cursor
+- ChatGPT
+- Raycast
+- Modern developer dashboards
+
+Do not copy their interfaces.
+
+Create a distinctive OneSpace visual identity.
+
+DESIGN DIRECTION:
+
+- Premium dark theme by default.
+- Fully functional light theme.
+- Subtle purple, blue and neutral accents.
+- Clean typography.
+- Excellent spacing.
+- Consistent component design.
+- Carefully designed empty states.
+- Responsive layouts.
+- Smooth but restrained transitions.
+- Subtle hover effects.
+- High-quality icons.
+- Accessible contrast.
+- Clear information hierarchy.
+
+Avoid:
+- Excessive gradients
+- Excessive glassmorphism
+- Huge unnecessary cards
+- Random decorative animations
+- Unnecessary dashboard statistics
+- Inconsistent spacing
+- Generic AI-generated landing page aesthetics
+- Fake buttons
+- Non-functional navigation
+
+Create a reusable design system.
+
+Define:
+- Colors
+- Typography
+- Spacing
+- Border radius
+- Shadows
+- Component variants
+- Responsive breakpoints
+- Animation standards
+
+Make the application feel like a mature developer-focused product while remaining approachable for everyday users.
+
+---
+
+# 13. REQUIRED APPLICATION PAGES
+
+Build the following pages.
+
+PUBLIC:
+1. Landing page
+2. Product features
+3. Pricing
+4. Sign-in
+5. Privacy policy
+6. Terms of service
+
+AUTHENTICATED:
+
+7. Dashboard
+8. AI Workspace
+9. Project management
+10. Individual project workspace
+11. Coding environment
+12. Provider connections
+13. Model management
+14. Usage analytics
+15. Request history
+16. Notifications
+17. Account settings
+18. Security settings
+
+LANDING PAGE:
+
+Create a professional product landing page that communicates the main value proposition.
+
+Sections:
+- Hero
+- Product preview
+- Features
+- Multiple provider support
+- Shared project context
+- Intelligent model switching
+- Coding workspace
+- Usage monitoring
+- Security
+- Pricing
+- FAQ
+- Footer
+
+Do not invent testimonials, customer counts, provider partnerships or product achievements.
+
+---
+
+# 14. DATABASE DESIGN
+
+Use PostgreSQL.
+
+Create normalized database models for:
+
+- Users
+- User settings
+- Provider definitions
+- Provider connections
+- Models
+- Model capabilities
+- Projects
+- Project memberships
+- Conversations
+- Messages
+- Project files
+- Project instructions
+- Project memory
+- Usage records
+- Provider quota snapshots
+- Model switch events
+- Notifications
+- Activity logs
+
+Implement:
+- Foreign keys
+- Appropriate indexes
+- Unique constraints
+- Timestamps
+- Ownership validation
+- Database migrations
+
+Every user's private data must be isolated.
+
+A user must never be able to access another user's projects, files, credentials or conversations by changing an ID in an API request.
+
+---
+
+# 15. SECURITY REQUIREMENTS
+
+Treat security as a core engineering requirement.
+
+Implement:
+
+- Secure authentication
+- Secure session cookies
+- CSRF protection where applicable
+- Input validation
+- Authorization checks
+- Server-side API credentials
+- Encrypted provider secrets
+- Secure environment variables
+- Rate limiting
+- Request validation
+- File upload validation
+- File size restrictions
+- Safe error responses
+- Audit logging
+- Dependency security checks
+
+Do not:
+- Commit secrets to Git.
+- Return API keys to the browser.
+- Log sensitive credentials.
+- Trust user-supplied project IDs.
+- Expose internal stack traces.
+- Allow unrestricted file paths.
+- Allow unrestricted command execution.
+
+Add .env.example with placeholder variables only.
+
+Provide a secure setup guide for encryption keys and deployment secrets.
+
+---
+
+# 16. TESTING AND QUALITY ASSURANCE
+
+Testing is mandatory.
+
+Create tests for:
+
+AUTHENTICATION:
+- Successful login
+- Invalid session
+- Unauthorized requests
+
+PROVIDERS:
+- Valid connection
+- Invalid API key
+- Provider unavailable
+- API error handling
+- Streaming
+
+CONVERSATIONS:
+- Create conversation
+- Save messages
+- Retrieve history
+- Switch models
+
+CONTEXT:
+- Project instruction retrieval
+- Summary retrieval
+- File context
+- Context budget handling
+
+USAGE:
+- Token recording
+- Cost calculation
+- Missing usage information
+- Failed requests
+
+FALLBACK:
+- Rate-limit handling
+- Quota-related errors
+- Alternative model selection
+- Context preservation
+- User notification
+
+IDE:
+- File creation
+- File editing
+- Diff generation
+- Accept and reject changes
+
+SECURITY:
+- Cross-user data access
+- Credential exposure
+- Invalid uploads
+- Unauthorized file access
+
+Run:
+- Backend unit tests
+- Backend integration tests
+- Frontend tests
+- End-to-end browser tests
+- Production build checks
+
+Fix failing tests rather than ignoring them.
+
+Do not claim an integration works if it has only been mocked.
+
+Clearly distinguish mock testing from real provider testing.
+
+---
+
+# 17. DEVELOPMENT EXECUTION STRATEGY
+
+Follow this workflow strictly.
+
+PHASE 0 — WORKSPACE INSPECTION
+
+Inspect the current working directory.
+
+If the project is empty, initialize the repository.
+
+If files already exist, inspect them before making changes.
+
+Do not overwrite existing user work without understanding it.
+
+Create:
+- README.md
+- ARCHITECTURE.md
+- DEVELOPMENT_PLAN.md
+- DEV_LOG.md
+- .env.example
+
+PHASE 1 — FOUNDATION
+
+Implement:
+- Frontend
+- Backend
+- Database
+- Authentication
+- Design system
+- Dashboard
+
+Test everything.
+
+PHASE 2 — AI PROVIDER ENGINE
+
+Implement:
+- Provider abstraction
+- Gemini
+- OpenAI
+- Claude
+- API credential connections
+- Model registry
+- Streaming
+
+Test each provider separately.
+
+PHASE 3 — PROJECT INTELLIGENCE
+
+Implement:
+- Project creation
+- Conversations
+- Persistent storage
+- Project instructions
+- Context manager
+- File uploads
+- Context transfer
+
+PHASE 4 — MODEL ROUTING
+
+Implement:
+- Model selection
+- Fallback manager
+- Manual switching
+- Automatic switching
+- Compatibility checks
+- Notifications
+
+PHASE 5 — USAGE ANALYTICS
+
+Implement:
+- Token tracking
+- Usage ledger
+- Cost calculations
+- Analytics
+- Request history
+
+PHASE 6 — CODING WORKSPACE
+
+Implement:
+- Monaco Editor
+- File explorer
+- File management
+- AI code generation
+- Diff viewer
+- Accept/reject workflow
+
+PHASE 7 — HARDENING AND RELEASE
+
+Implement:
+- Security audit
+- Error handling
+- Performance optimization
+- Responsive design
+- End-to-end tests
+- Deployment configuration
+- Documentation
+
+The MVP is not complete until all critical phases work together.
+
+---
+
+# 18. AUTONOMOUS DEVELOPMENT RULES
+
+These instructions are mandatory.
+
+1. Do not stop after producing a plan.
+2. Do not only generate placeholder components.
+3. Do not create fake backend responses and present them as real.
+4. Do not hardcode fabricated usage data.
+5. Do not leave buttons non-functional.
+6. Do not leave navigation links broken.
+7. Do not suppress errors just to make tests pass.
+8. Do not repeatedly ask me questions about ordinary implementation choices.
+9. Do not skip testing.
+10. Do not silently remove working functionality.
+11. Do not replace an entire architecture without a technical reason.
+12. Do not claim a feature is complete until it has been tested.
+13. Do not use insecure workarounds to integrate providers.
+14. Do not sacrifice application security for convenience.
+
+If API credentials are unavailable, implement the integration correctly, create safe connection screens and test with clearly labelled mocks. Record the missing credentials as a real-world integration requirement.
+
+When a feature depends on external account approval or provider access, document that limitation and continue with all independently implementable work.
+
+Maintain:
+- DEVELOPMENT_PLAN.md
+- DEV_LOG.md
+- ARCHITECTURE.md
+
+Update them as implementation progresses.
+
+After every major milestone:
+- Run tests.
+- Inspect the application.
+- Fix errors.
+- Update documentation.
+- Verify that previous functionality still works.
+
+If you discover a visual or functional defect, fix it before proceeding.
+
+---
+
+# 19. ACCEPTANCE CRITERIA
+
+The MVP must satisfy these requirements:
+
+[ ] User can sign in using Google.
+
+[ ] User can securely connect an OpenAI API key.
+
+[ ] User can securely connect a Gemini API key.
+
+[ ] User can securely connect an Anthropic API key.
+
+[ ] User can see connected providers.
+
+[ ] User can discover supported models.
+
+[ ] User can create projects.
+
+[ ] User can create conversations inside projects.
+
+[ ] User can chat with multiple providers.
+
+[ ] Responses stream correctly.
+
+[ ] Conversation history persists.
+
+[ ] Project instructions persist.
+
+[ ] Project context can be transferred between models.
+
+[ ] Usage is recorded for supported providers.
+
+[ ] Estimated costs are calculated transparently.
+
+[ ] User can inspect request history.
+
+[ ] User can switch models manually.
+
+[ ] Automatic fallback works for supported failure conditions.
+
+[ ] User is informed when fallback occurs.
+
+[ ] Browser coding workspace opens.
+
+[ ] User can create and edit files.
+
+[ ] AI can propose code modifications.
+
+[ ] User can review and accept or reject changes.
+
+[ ] Data is isolated between users.
+
+[ ] Credentials are never exposed to the browser.
+
+[ ] The production build succeeds.
+
+[ ] Critical end-to-end tests pass.
+
+---
+
+# 20. FINAL INSTRUCTION
+
+Begin by inspecting the workspace and creating the technical foundation.
+
+Then implement the application phase by phase.
+
+You have authority to choose sensible implementation details, refactor poor code, fix errors, improve architecture and refine the interface.
+
+Do not mistake visual completion for product completion.
+
+A beautiful dashboard with non-functional AI integrations is a failed product.
+
+A working API with a terrible user experience is also an incomplete product.
+
+We need both.
+
+The ultimate objective is to build a reliable, secure, polished and genuinely useful AI workspace that users can depend on for their daily work.
+
+Work continuously.
+
+Test continuously.
+
+Fix continuously.
+
+Improve continuously.
+
+Do not stop at the first working version. Continue improving until the MVP acceptance criteria are satisfied.
+
+At the end of every development session, report:
+
+1. What was implemented.
+2. What is genuinely working.
+3. Tests performed and results.
+4. Errors discovered and fixed.
+5. Remaining incomplete features.
+6. External credentials or approvals required.
+7. The next concrete development milestone.
+
+START BUILDING ONESPACE AI NOW.
