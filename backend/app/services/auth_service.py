@@ -80,11 +80,15 @@ async def upsert_google_user(
     avatar_url: str | None = None,
 ) -> User:
     normalized_email = email.strip().lower()
-    res = await db.execute(
-        select(User).where((User.google_sub == google_sub) | (User.email == normalized_email))
-    )
+    res = await db.execute(select(User).where(User.google_sub == google_sub))
     user = res.scalar_one_or_none()
+    if not user:
+        res = await db.execute(select(User).where(User.email == normalized_email))
+        user = res.scalar_one_or_none()
+
     if user:
+        if not user.is_active:
+            raise ValueError("This account has been deactivated.")
         user.google_sub = google_sub
         user.name = name or user.name
         if avatar_url:

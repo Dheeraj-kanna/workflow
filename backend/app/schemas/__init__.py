@@ -14,6 +14,10 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+class GoogleAuthRequest(BaseModel):
+    credential: str = Field(min_length=10, max_length=8192)
+
+
 class UserSettingsOut(BaseModel):
     theme: str
     default_provider_slug: str | None

@@ -1,35 +1,163 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import Script from "next/script";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ShieldAlert } from "lucide-react";
-import { API_BASE, apiFetch } from "@/lib/api";
+import { API_BASE, apiFetch, setAuthToken } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { Card, Input } from "@/components/ui/Card";
+import { useWorkspaceStore } from "@/store/workspace";
+
+interface GoogleAccountsId {
+  initialize: (config: {
+    client_id: string;
+    callback: (response: { credential?: string }) => void;
+    auto_select?: boolean;
+  }) => void;
+  renderButton: (
+    parent: HTMLElement,
+    options: {
+      theme?: "outline" | "filled_blue" | "filled_black";
+      size?: "large" | "medium" | "small";
+      text?: "signin_with" | "signup_with" | "continue_with" | "signin";
+      shape?: "rectangular" | "pill" | "circle" | "square";
+      width?: number;
+      logo_alignment?: "left" | "center";
+    }
+  ) => void;
+}
+
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        id?: GoogleAccountsId;
+      };
+    };
+  }
+}
+
+const ERROR_MESSAGES: Record<string, string> = {
+  google_auth_failed: "Google sign-in was cancelled or failed. Please try again.",
+  invalid_oauth_state: "Your sign-in session expired. Please try again.",
+  google_token_error: "Could not exchange Google authorization code. Please try again.",
+  google_userinfo_error: "Could not retrieve your Google profile. Please try again.",
+  google_email_unverified: "Your Google account email is not verified.",
+  account_inactive: "This account has been deactivated.",
+};
+
+interface AuthConfigResponse {
+  google_oauth_enabled: boolean;
+  google_redirect_enabled?: boolean;
+  google_client_id?: string | null;
+  dev_auth_enabled: boolean;
+}
+
+interface AuthResponse {
+  user: unknown;
+  access_token?: string;
+}
 
 function SignInForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialMode = searchParams.get("mode") === "register" ? "register" : "login";
+  const theme = useWorkspaceStore((s) => s.theme);
 
   const [mode, setMode] = useState<"login" | "register">(initialMode);
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(searchParams.get("error"));
+  const rawError = searchParams.get("error");
+  const [error, setError] = useState<string | null>(
+    rawError ? ERROR_MESSAGES[rawError] || rawError : null
+  );
   const [loading, setLoading] = useState(false);
-  const [authConfig, setAuthConfig] = useState<{
-    google_oauth_enabled: boolean;
-    dev_auth_enabled: boolean;
-  } | null>(null);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [gsiReady, setGsiReady] = useState(false);
+  const [authConfig, setAuthConfig] = useState<AuthConfigResponse | null>(null);
+  const googleBtnRef = useRef<HTMLDivElement | null>(null);
+
+  const googleClientId =
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() || authConfig?.google_client_id || "";
+
+  // Persistent login: if already authenticated, go straight to dashboard
+  useEffect(() => {
+    apiFetch("/auth/me")
+      .then(() => router.replace("/dashboard"))
+      .catch(() => {
+        // Not signed in yet
+      });
+  }, [router]);
 
   useEffect(() => {
-    apiFetch<{ google_oauth_enabled: boolean; dev_auth_enabled: boolean }>("/auth/config")
+    apiFetch<AuthConfigResponse>("/auth/config")
       .then(setAuthConfig)
-      .catch(() => setAuthConfig({ google_oauth_enabled: false, dev_auth_enabled: true }));
+      .catch(() =>
+        setAuthConfig({
+          google_oauth_enabled: Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID),
+          google_redirect_enabled: false,
+          google_client_id: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || null,
+          dev_auth_enabled: true,
+        })
+      );
   }, []);
+
+  const handleGoogleCredential = useCallback(
+    async (response: { credential?: string }) => {
+      if (!response?.credential) {
+        setError("Google did not return a valid credential. Please try again.");
+        return;
+      }
+      setError(null);
+      setGoogleLoading(true);
+      try {
+        const res = await apiFetch<AuthResponse>("/auth/google", {
+          method: "POST",
+          body: JSON.stringify({ credential: response.credential }),
+        });
+        if (res.access_token) {
+          setAuthToken(res.access_token);
+        }
+        router.push("/dashboard");
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Google sign-in failed.");
+      } finally {
+        setGoogleLoading(false);
+      }
+    },
+    [router]
+  );
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.google?.accounts?.id) {
+      setGsiReady(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    const gsi = window.google?.accounts?.id;
+    const container = googleBtnRef.current;
+    if (!gsiReady || !gsi || !container || !googleClientId) return;
+
+    container.innerHTML = "";
+    gsi.initialize({
+      client_id: googleClientId,
+      callback: handleGoogleCredential,
+    });
+    const width = Math.min(Math.max(container.offsetWidth || 360, 220), 400);
+    gsi.renderButton(container, {
+      theme: theme === "dark" ? "filled_black" : "outline",
+      size: "large",
+      text: mode === "register" ? "signup_with" : "continue_with",
+      shape: "rectangular",
+      width,
+      logo_alignment: "center",
+    });
+  }, [gsiReady, googleClientId, handleGoogleCredential, mode, theme]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -38,7 +166,13 @@ function SignInForm() {
     try {
       const endpoint = mode === "register" ? "/auth/register" : "/auth/login";
       const body = mode === "register" ? { email, name, password } : { email, password };
-      await apiFetch(endpoint, { method: "POST", body: JSON.stringify(body) });
+      const res = await apiFetch<AuthResponse>(endpoint, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+      if (res.access_token) {
+        setAuthToken(res.access_token);
+      }
       router.push("/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed");
@@ -79,21 +213,41 @@ function SignInForm() {
 
         {/* Google OAuth Button */}
         <div>
-          {authConfig?.google_oauth_enabled ? (
+          {googleClientId ? (
+            <>
+              <Script
+                src="https://accounts.google.com/gsi/client"
+                strategy="afterInteractive"
+                onLoad={() => setGsiReady(true)}
+              />
+              <div className="flex flex-col items-center gap-2">
+                <div
+                  ref={googleBtnRef}
+                  className="w-full flex justify-center min-h-[40px]"
+                  aria-label="Continue with Google"
+                />
+                {googleLoading && (
+                  <p className="text-xs text-[var(--fg-muted)]">Verifying Google account...</p>
+                )}
+              </div>
+            </>
+          ) : authConfig?.google_redirect_enabled ? (
             <a href={`${API_BASE}/api/v1/auth/google/login`} className="block">
               <Button variant="secondary" className="w-full" type="button">
                 Continue with Google
               </Button>
             </a>
-          ) : (
+          ) : authConfig ? (
             <div className="rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3 text-xs text-[var(--fg-muted)]">
               <p className="font-medium text-[var(--fg)]">Google OAuth (Unconfigured)</p>
               <p className="mt-0.5">
-                Set <code className="font-mono">GOOGLE_CLIENT_ID</code> and{" "}
-                <code className="font-mono">GOOGLE_CLIENT_SECRET</code> in backend{" "}
-                <code className="font-mono">.env</code> to enable Google Sign-In.
+                Set <code className="font-mono">NEXT_PUBLIC_GOOGLE_CLIENT_ID</code> in frontend
+                and <code className="font-mono">GOOGLE_CLIENT_ID</code> in backend to enable
+                Google Sign-In.
               </p>
             </div>
+          ) : (
+            <div className="h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] animate-pulse" />
           )}
         </div>
 

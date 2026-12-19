@@ -71,12 +71,23 @@ class Settings(BaseSettings):
         return sorted(origins)
 
     @property
-    def google_oauth_configured(self) -> bool:
+    def google_id_token_configured(self) -> bool:
         return bool(
             self.GOOGLE_CLIENT_ID
-            and self.GOOGLE_CLIENT_SECRET
             and not self.GOOGLE_CLIENT_ID.startswith("your-google-client-id")
         )
+
+    @property
+    def google_redirect_oauth_configured(self) -> bool:
+        return bool(
+            self.google_id_token_configured
+            and self.GOOGLE_CLIENT_SECRET
+            and not self.GOOGLE_CLIENT_SECRET.startswith("your-google-client-secret")
+        )
+
+    @property
+    def google_oauth_configured(self) -> bool:
+        return self.google_id_token_configured
 
 
 @lru_cache

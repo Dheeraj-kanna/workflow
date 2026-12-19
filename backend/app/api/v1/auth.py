@@ -1,3 +1,4 @@
+import asyncio
 import json
 import secrets
 from urllib.parse import urlencode
@@ -5,6 +6,8 @@ from urllib.parse import urlencode
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
+from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token as google_id_token
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
@@ -13,7 +16,7 @@ from app.core.database import get_db
 from app.core.rate_limit import auth_rate_limiter, rate_limit_dependency
 from app.core.security import create_session_token, generate_csrf_token
 from app.models.user import User
-from app.schemas import LoginRequest, RegisterRequest
+from app.schemas import GoogleAuthRequest, LoginRequest, RegisterRequest
 from app.services.auth_service import (
     authenticate_local_user,
     ensure_user_settings,
@@ -77,6 +80,8 @@ async def auth_config():
     settings = get_settings()
     return {
         "google_oauth_enabled": settings.google_oauth_configured,
+        "google_redirect_enabled": settings.google_redirect_oauth_configured,
+        "google_client_id": settings.GOOGLE_CLIENT_ID if settings.google_id_token_configured else None,
         "dev_auth_enabled": settings.ENABLE_DEV_AUTH,
     }
 
@@ -99,8 +104,8 @@ async def register(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
     user_settings = await ensure_user_settings(db, user.id)
-    _set_session_cookie(response, user)
-    return {"user": _serialize_user(user, user_settings)}
+    token = _set_session_cookie(response, user)
+    return {"user": _serialize_user(user, user_settings), "access_token": token}
 
 
 @router.post("/login", dependencies=[Depends(rate_limit_dependency(auth_rate_limiter))])
@@ -120,8 +125,8 @@ async def login(
             detail="Invalid email or password.",
         )
     user_settings = await ensure_user_settings(db, user.id)
-    _set_session_cookie(response, user)
-    return {"user": _serialize_user(user, user_settings)}
+    token = _set_session_cookie(response, user)
+    return {"user": _serialize_user(user, user_settings), "access_token": token}
 
 
 @router.post("/logout")
@@ -146,13 +151,69 @@ async def me(
     return {"user": _serialize_user(user, user_settings)}
 
 
+@router.post("/google", dependencies=[Depends(rate_limit_dependency(auth_rate_limiter))])
+async def google_id_token_login(
+    body: GoogleAuthRequest, response: Response, db: AsyncSession = Depends(get_db)
+):
+    """Verify a Google Identity Services ID token server-side and establish a session."""
+    settings = get_settings()
+    if not settings.google_id_token_configured:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Google Sign-In is not configured on this server. Set GOOGLE_CLIENT_ID.",
+        )
+
+    try:
+        idinfo = await asyncio.to_thread(
+            google_id_token.verify_oauth2_token,
+            body.credential,
+            google_requests.Request(),
+            settings.GOOGLE_CLIENT_ID,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired Google credential.",
+        ) from exc
+
+    issuer = idinfo.get("iss")
+    if issuer not in ("accounts.google.com", "https://accounts.google.com"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid Google token issuer.",
+        )
+
+    google_sub = idinfo.get("sub")
+    email = idinfo.get("email")
+    if not google_sub or not email or not idinfo.get("email_verified", False):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Google account email is missing or not verified.",
+        )
+
+    try:
+        user = await upsert_google_user(
+            db,
+            google_sub=google_sub,
+            email=email,
+            name=idinfo.get("name") or email.split("@")[0],
+            avatar_url=idinfo.get("picture"),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+    user_settings = await ensure_user_settings(db, user.id)
+    token = _set_session_cookie(response, user)
+    return {"user": _serialize_user(user, user_settings), "access_token": token}
+
+
 @router.get("/google/login")
 async def google_login():
     settings = get_settings()
-    if not settings.google_oauth_configured:
+    if not settings.google_redirect_oauth_configured:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Google OAuth is not configured on this server. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.",
+            detail="Google OAuth redirect flow is not configured on this server. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.",
         )
     state = secrets.token_urlsafe(24)
     params = urlencode(
@@ -217,13 +278,19 @@ async def google_callback(
             return RedirectResponse(url=f"{settings.FRONTEND_URL}/signin?error=google_userinfo_error")
         profile = userinfo_resp.json()
 
-    user = await upsert_google_user(
-        db,
-        google_sub=profile["sub"],
-        email=profile["email"],
-        name=profile.get("name", profile["email"].split("@")[0]),
-        avatar_url=profile.get("picture"),
-    )
+    if not profile.get("email") or not profile.get("sub") or profile.get("email_verified") is False:
+        return RedirectResponse(url=f"{settings.FRONTEND_URL}/signin?error=google_email_unverified")
+
+    try:
+        user = await upsert_google_user(
+            db,
+            google_sub=profile["sub"],
+            email=profile["email"],
+            name=profile.get("name", profile["email"].split("@")[0]),
+            avatar_url=profile.get("picture"),
+        )
+    except ValueError:
+        return RedirectResponse(url=f"{settings.FRONTEND_URL}/signin?error=account_inactive")
     redirect = RedirectResponse(url=f"{settings.FRONTEND_URL}/dashboard")
     _set_session_cookie(redirect, user)
     redirect.delete_cookie("oauth_state")

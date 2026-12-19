@@ -4,7 +4,7 @@ import React, { useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   BarChart3,
@@ -22,7 +22,7 @@ import {
   Shield,
   Sun,
 } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, clearAuthToken } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/store/workspace";
 
@@ -57,6 +57,7 @@ const NAV_ITEMS = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { theme, toggleTheme, setTheme } = useWorkspaceStore();
 
   const { data, isLoading, isError } = useQuery({
@@ -85,8 +86,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [data?.user?.settings?.theme, setTheme]);
 
   async function handleLogout() {
-    await apiFetch("/auth/logout", { method: "POST" });
-    router.push("/signin");
+    try {
+      await apiFetch("/auth/logout", { method: "POST" });
+    } catch {
+      // proceed with client-side cleanup even if network/session already expired
+    } finally {
+      clearAuthToken();
+      queryClient.clear();
+      const g = (window as unknown as { google?: { accounts?: { id?: { disableAutoSelect?: () => void } } } }).google;
+      g?.accounts?.id?.disableAutoSelect?.();
+      router.push("/signin");
+    }
   }
 
   if (isLoading || !data?.user) {
