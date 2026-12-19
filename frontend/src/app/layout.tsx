@@ -3,9 +3,12 @@ import "./globals.css";
 import { Providers } from "@/components/Providers";
 
 export const metadata: Metadata = {
-  title: "OneSpace AI — Every AI. One Workspace.",
+  title: "workflow — Every AI. One Workspace.",
   description:
     "Unified multi-provider AI workspace and browser-based AI coding environment.",
+  icons: {
+    icon: "/logo.png",
+  },
 };
 
 export default function RootLayout({

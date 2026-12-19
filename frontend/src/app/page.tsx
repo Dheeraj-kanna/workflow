@@ -56,7 +56,7 @@ export default function LandingPage() {
                 <span className="h-2.5 w-2.5 rounded-full bg-red-500/70" />
                 <span className="h-2.5 w-2.5 rounded-full bg-amber-500/70" />
                 <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/70" />
-                <span className="ml-2 font-mono">onespace.ai/workspace — Project: Core API</span>
+                <span className="ml-2 font-mono">workflow.ai/workspace — Project: Core API</span>
               </div>
               <Badge variant="success">Shared Context Active</Badge>
             </div>
@@ -103,7 +103,7 @@ export default function LandingPage() {
                 Built around project ownership, not provider lock-in
               </h2>
               <p className="mt-2 text-sm text-[var(--fg-muted)]">
-                Your projects belong to OneSpace AI. Every model reads from the same source of truth.
+                Your projects belong to workflow. Every model reads from the same source of truth.
               </p>
             </div>
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -160,7 +160,7 @@ export default function LandingPage() {
                 Transparent by design
               </h2>
               <p className="text-sm text-[var(--fg-muted)] leading-relaxed">
-                OneSpace AI never exposes your provider API keys to the browser or stores them in
+                workflow never exposes your provider API keys to the browser or stores them in
                 plaintext. Keys are encrypted server-side and used solely to dispatch requests you
                 initiate.
               </p>
@@ -181,7 +181,7 @@ export default function LandingPage() {
                     Do consumer subscriptions (ChatGPT Plus / Gemini Advanced) work?
                   </p>
                   <p className="mt-0.5">
-                    No. OneSpace AI connects through official developer API keys from OpenAI,
+                    No. workflow connects through official developer API keys from OpenAI,
                     Google AI Studio, and Anthropic Console, respecting all provider terms.
                   </p>
                 </div>
@@ -199,7 +199,7 @@ export default function LandingPage() {
                     What happens if a provider rate-limits my request?
                   </p>
                   <p className="mt-0.5">
-                    If automatic fallback is enabled, OneSpace AI routes the request to your next
+                    If automatic fallback is enabled, workflow routes the request to your next
                     configured compatible provider and notifies you immediately.
                   </p>
                 </div>

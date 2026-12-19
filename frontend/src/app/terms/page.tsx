@@ -17,7 +17,7 @@ export default function TermsPage() {
         <section className="space-y-2 text-sm text-[var(--fg-muted)]">
           <h2 className="text-base font-semibold text-[var(--fg)]">2. Usage & Cost Estimates</h2>
           <p>
-            Cost figures displayed in OneSpace AI are estimates derived from configured model
+            Cost figures displayed in workflow are estimates derived from configured model
             pricing tables. Always verify final billing directly in your provider console.
           </p>
         </section>

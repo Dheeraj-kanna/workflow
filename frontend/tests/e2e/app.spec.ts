@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test.describe("OneSpace AI End-to-End Flow", () => {
+test.describe("workflow End-to-End Flow", () => {
   test("public landing, registration, project creation, provider hub, and IDE navigation", async ({
     page,
   }) => {

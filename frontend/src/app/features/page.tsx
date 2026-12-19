@@ -50,7 +50,7 @@ export default function FeaturesPage() {
             Platform Features
           </h1>
           <p className="text-sm text-[var(--fg-muted)] max-w-2xl">
-            Every subsystem in OneSpace AI is engineered for multi-model continuity, cost
+            Every subsystem in workflow is engineered for multi-model continuity, cost
             transparency, and secure developer workflows.
           </p>
         </div>
@@ -73,7 +73,7 @@ export default function FeaturesPage() {
 
         <div className="mt-12 text-center">
           <Link href="/signin?mode=register">
-            <Button size="lg">Get Started in OneSpace AI</Button>
+            <Button size="lg">Get Started in workflow</Button>
           </Link>
         </div>
       </main>

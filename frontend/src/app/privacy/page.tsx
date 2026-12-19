@@ -7,7 +7,7 @@ export default function PrivacyPage() {
       <main className="mx-auto max-w-3xl flex-1 px-4 py-16 sm:px-6 space-y-6">
         <h1 className="text-3xl font-bold tracking-tight">Privacy & Security Policy</h1>
         <p className="text-sm text-[var(--fg-muted)]">
-          OneSpace AI is designed with strict data isolation and server-side credential protection.
+          workflow is designed with strict data isolation and server-side credential protection.
         </p>
         <section className="space-y-2 text-sm text-[var(--fg-muted)]">
           <h2 className="text-base font-semibold text-[var(--fg)]">1. API Key Protection</h2>

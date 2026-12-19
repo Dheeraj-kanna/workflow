@@ -2,8 +2,9 @@
 
 import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Layers, ShieldAlert } from "lucide-react";
+import { ShieldAlert } from "lucide-react";
 import { API_BASE, apiFetch } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { Card, Input } from "@/components/ui/Card";
@@ -49,16 +50,20 @@ function SignInForm() {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center px-4 py-12">
       <Link href="/" className="mb-8 flex items-center gap-2.5 font-semibold">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--accent)] text-white">
-          <Layers className="h-5 w-5" />
-        </div>
-        <span className="text-lg">OneSpace AI</span>
+        <Image
+          src="/logo.png"
+          alt="workflow logo"
+          width={36}
+          height={36}
+          className="h-9 w-9 rounded-lg object-cover"
+        />
+        <span className="text-lg">workflow</span>
       </Link>
 
       <Card className="w-full max-w-md space-y-6">
         <div className="space-y-1 text-center">
           <h1 className="text-xl font-semibold">
-            {mode === "register" ? "Create your workspace" : "Sign in to OneSpace AI"}
+            {mode === "register" ? "Create your workspace" : "Sign in to workflow"}
           </h1>
           <p className="text-xs text-[var(--fg-muted)]">
             Every AI. One Workspace.
@@ -158,7 +163,7 @@ function SignInForm() {
                 </>
               ) : (
                 <>
-                  New to OneSpace AI?{" "}
+                  New to workflow?{" "}
                   <button
                     type="button"
                     onClick={() => setMode("register")}

@@ -2,7 +2,8 @@
 
 import React from "react";
 import Link from "next/link";
-import { Layers, Moon, Sun } from "lucide-react";
+import Image from "next/image";
+import { Moon, Sun } from "lucide-react";
 import { useWorkspaceStore } from "@/store/workspace";
 import { Button } from "@/components/ui/Button";
 
@@ -13,10 +14,14 @@ export function PublicNavbar() {
     <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/85 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
         <Link href="/" className="flex items-center gap-2.5 font-semibold tracking-tight">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent)] text-white">
-            <Layers className="h-4 w-4" />
-          </div>
-          <span className="text-base">OneSpace AI</span>
+          <Image
+            src="/logo.png"
+            alt="workflow logo"
+            width={32}
+            height={32}
+            className="h-8 w-8 rounded-lg object-cover"
+          />
+          <span className="text-base">workflow</span>
         </Link>
 
         <nav className="hidden items-center gap-6 text-sm text-[var(--fg-muted)] md:flex">
@@ -59,8 +64,14 @@ export function PublicFooter() {
       <div className="mx-auto flex max-w-6xl flex-col justify-between gap-8 px-4 sm:flex-row sm:px-6">
         <div className="space-y-2">
           <div className="flex items-center gap-2 font-semibold">
-            <Layers className="h-4 w-4 text-[var(--accent)]" />
-            <span>OneSpace AI</span>
+            <Image
+              src="/logo.png"
+              alt="workflow logo"
+              width={20}
+              height={20}
+              className="h-5 w-5 rounded object-cover"
+            />
+            <span>workflow</span>
           </div>
           <p className="text-xs text-[var(--fg-muted)]">
             Every AI. One Workspace. Bring your own API keys with full project ownership.

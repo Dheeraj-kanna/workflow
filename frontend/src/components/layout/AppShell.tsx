@@ -2,6 +2,7 @@
 
 import React, { useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -12,7 +13,6 @@ import {
   Cpu,
   FolderKanban,
   History,
-  Layers,
   LayoutDashboard,
   LogOut,
   MessageSquare,
@@ -92,7 +92,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (isLoading || !data?.user) {
     return (
       <div className="min-h-screen flex items-center justify-center text-sm text-[var(--fg-muted)]">
-        <Activity className="h-4 w-4 animate-spin mr-2" /> Loading OneSpace AI...
+        <Activity className="h-4 w-4 animate-spin mr-2" /> Loading workflow...
       </div>
     );
   }
@@ -105,10 +105,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside className="w-60 shrink-0 border-r border-[var(--border)] bg-[var(--surface)] flex flex-col justify-between">
         <div>
           <div className="h-14 flex items-center gap-2.5 px-4 border-b border-[var(--border)]">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--accent)] text-white">
-              <Layers className="h-4 w-4" />
-            </div>
-            <span className="font-semibold text-sm tracking-tight">OneSpace AI</span>
+            <Image
+              src="/logo.png"
+              alt="workflow logo"
+              width={28}
+              height={28}
+              className="h-7 w-7 rounded-lg object-cover"
+            />
+            <span className="font-semibold text-sm tracking-tight">workflow</span>
           </div>
 
           <nav className="p-2.5 space-y-0.5">
@@ -132,7 +136,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     {item.label}
                   </span>
                   {item.href === "/notifications" && unreadCount > 0 && (
-                    <span className="rounded-full bg-[var(--accent)] px-1.5 py-0.5 text-[10px] text-white">
+                    <span className="rounded-full bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-fg)]">
                       {unreadCount}
                     </span>
                   )}

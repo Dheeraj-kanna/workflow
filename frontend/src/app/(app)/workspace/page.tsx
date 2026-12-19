@@ -383,7 +383,7 @@ function WorkspaceContent() {
                   <div
                     className={`max-w-3xl rounded-xl px-4 py-3 text-sm whitespace-pre-wrap leading-relaxed ${
                       m.role === "user"
-                        ? "bg-[var(--accent)] text-white"
+                        ? "bg-[var(--accent)] text-[var(--accent-fg)]"
                         : "border border-[var(--border)] bg-[var(--surface)]"
                     }`}
                   >

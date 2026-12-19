@@ -55,7 +55,7 @@ function IDEContent() {
   const [editorContent, setEditorContent] = useState("");
   const [aiInstruction, setAiInstruction] = useState("");
   const [outputLog, setOutputLog] = useState<string[]>([
-    "OneSpace Coding Workspace ready. Select or create a file to begin.",
+    "workflow Coding Workspace ready. Select or create a file to begin.",
   ]);
   const [bottomTab, setBottomTab] = useState<"output" | "problems" | "terminal">("output");
 

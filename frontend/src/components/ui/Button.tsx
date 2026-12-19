@@ -14,7 +14,7 @@ export function Button({
 }: ButtonProps) {
   const variants = {
     primary:
-      "bg-[var(--accent)] text-white hover:opacity-90 shadow-sm",
+      "bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 shadow-sm",
     secondary:
       "bg-[var(--surface-elevated)] text-[var(--fg)] border border-[var(--border)] hover:bg-[var(--border)]/50",
     outline:

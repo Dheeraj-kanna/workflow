@@ -44,7 +44,7 @@ export default function PricingPage() {
             Simple, Transparent Pricing
           </h1>
           <p className="text-sm text-[var(--fg-muted)] max-w-xl mx-auto">
-            You pay your AI providers directly via your own API keys. OneSpace AI tracks estimated
+            You pay your AI providers directly via your own API keys. workflow tracks estimated
             expenditure transparently without hidden markups.
           </p>
         </div>
