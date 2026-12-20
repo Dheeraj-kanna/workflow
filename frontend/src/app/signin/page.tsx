@@ -86,24 +86,38 @@ function SignInForm() {
 
   // Persistent login: if already authenticated, go straight to dashboard
   useEffect(() => {
-    apiFetch("/auth/me")
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    apiFetch("/auth/me", { signal: controller.signal })
       .then(() => router.replace("/dashboard"))
       .catch(() => {
-        // Not signed in yet
-      });
+        // Not signed in yet or backend warming up
+      })
+      .finally(() => clearTimeout(timer));
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [router]);
 
   useEffect(() => {
-    apiFetch<AuthConfigResponse>("/auth/config")
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    apiFetch<AuthConfigResponse>("/auth/config", { signal: controller.signal })
       .then(setAuthConfig)
       .catch(() =>
         setAuthConfig({
           google_oauth_enabled: Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID),
-          google_redirect_enabled: false,
+          google_redirect_enabled: true,
           google_client_id: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || null,
           dev_auth_enabled: true,
         })
-      );
+      )
+      .finally(() => clearTimeout(timer));
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, []);
 
   const handleGoogleCredential = useCallback(
@@ -219,25 +233,52 @@ function SignInForm() {
                 src="https://accounts.google.com/gsi/client"
                 strategy="afterInteractive"
                 onLoad={() => setGsiReady(true)}
+                onReady={() => setGsiReady(true)}
               />
               <div className="flex flex-col items-center gap-2">
                 <div
                   ref={googleBtnRef}
-                  className="w-full flex justify-center min-h-[40px]"
+                  className={gsiReady ? "w-full flex justify-center min-h-[40px]" : "hidden"}
                   aria-label="Continue with Google"
                 />
+                {!gsiReady && (
+                  <a
+                    href={
+                      authConfig?.google_redirect_enabled !== false
+                        ? `${API_BASE}/api/v1/auth/google/login`
+                        : "#"
+                    }
+                    className="block w-full"
+                  >
+                    <Button variant="secondary" className="w-full" type="button">
+                      <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+                        <path
+                          fill="currentColor"
+                          d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"
+                        />
+                      </svg>
+                      Continue with Google
+                    </Button>
+                  </a>
+                )}
                 {googleLoading && (
                   <p className="text-xs text-[var(--fg-muted)]">Verifying Google account...</p>
                 )}
               </div>
             </>
-          ) : authConfig?.google_redirect_enabled ? (
+          ) : authConfig === null || authConfig.google_redirect_enabled ? (
             <a href={`${API_BASE}/api/v1/auth/google/login`} className="block">
               <Button variant="secondary" className="w-full" type="button">
+                <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"
+                  />
+                </svg>
                 Continue with Google
               </Button>
             </a>
-          ) : authConfig ? (
+          ) : (
             <div className="rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3 text-xs text-[var(--fg-muted)]">
               <p className="font-medium text-[var(--fg)]">Google OAuth (Unconfigured)</p>
               <p className="mt-0.5">
@@ -246,8 +287,6 @@ function SignInForm() {
                 Google Sign-In.
               </p>
             </div>
-          ) : (
-            <div className="h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] animate-pulse" />
           )}
         </div>
 
