@@ -33,7 +33,11 @@ async def get_user_connection_by_provider(
             ProviderDefinition.slug == provider_slug,
             ProviderConnection.status != "disconnected",
         )
-        .order_by(ProviderConnection.is_default.desc(), ProviderConnection.created_at.desc())
+        .order_by(
+            ProviderConnection.is_default.desc(),
+            ProviderConnection.updated_at.desc(),
+            ProviderConnection.created_at.desc(),
+        )
     )
     res = await db.execute(stmt)
     return res.scalars().first()
@@ -68,8 +72,17 @@ async def connect_provider(
         is_valid, err_msg = await adapter.validate_connection(clean_key)
         validated_at = datetime.now(UTC)
         if not is_valid:
-            status_val = "invalid"
-            last_error = err_msg or "Key validation failed."
+            raise ValueError(err_msg or f"{provider.name} API key validation failed.")
+
+    # Clear previous default flag for this provider so the new/updated key is always active
+    prev_conns = await db.execute(
+        select(ProviderConnection).where(
+            ProviderConnection.user_id == user_id,
+            ProviderConnection.provider_id == provider.id,
+        )
+    )
+    for prev in prev_conns.scalars().all():
+        prev.is_default = False
 
     existing_res = await db.execute(
         select(ProviderConnection).where(
@@ -85,6 +98,7 @@ async def connect_provider(
         conn.status = status_val
         conn.last_error = last_error
         conn.last_validated_at = validated_at
+        conn.is_default = True
     else:
         conn = ProviderConnection(
             user_id=user_id,
@@ -96,6 +110,7 @@ async def connect_provider(
             status=status_val,
             last_error=last_error,
             last_validated_at=validated_at,
+            is_default=True,
         )
         db.add(conn)
 

@@ -205,7 +205,7 @@ function WorkspaceContent() {
             setStreamingText((prev) => prev + ev.text);
           } else if (ev.type === "fallback") {
             setFallbackBanner(
-              `Switched from ${ev.from_provider}/${ev.from_model} to ${ev.to_provider}/${ev.to_model} (${ev.reason})`
+              `Switched from ${ev.from_provider}/${ev.from_model} to ${ev.to_provider}/${ev.to_model} (${ev.reason}: ${ev.message || "provider error"})`
             );
           } else if (ev.type === "error") {
             setStreamError(ev.message || "Provider request failed.");

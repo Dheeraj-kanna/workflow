@@ -51,7 +51,7 @@ class UserSettings(Base):
     default_provider_slug: Mapped[str | None] = mapped_column(String(64), nullable=True)
     default_model_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     routing_mode: Mapped[str] = mapped_column(String(32), default="manual", nullable=False)  # manual | assisted_auto
-    auto_fallback_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    auto_fallback_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     require_fallback_confirmation: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     preferred_fallback_providers_json: Mapped[str] = mapped_column(Text, default='["openai","gemini","anthropic"]', nullable=False)
     max_estimated_request_cost_usd: Mapped[float | None] = mapped_column(Float, nullable=True)

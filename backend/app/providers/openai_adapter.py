@@ -109,12 +109,34 @@ class OpenAIAdapter(BaseProviderAdapter):
         if isinstance(exc, ProviderError):
             return exc
         if isinstance(exc, openai.AuthenticationError):
-            return ProviderError("Invalid OpenAI API key.", self.provider_slug, "auth_error", 401, False)
+            return ProviderError(
+                "Invalid or revoked OpenAI API key.", self.provider_slug, "auth_error", 401, False
+            )
+        if isinstance(exc, openai.PermissionDeniedError):
+            return ProviderError(
+                "OpenAI API key lacks permission or project access.",
+                self.provider_slug,
+                "auth_error",
+                403,
+                False,
+            )
         if isinstance(exc, openai.RateLimitError):
             msg = str(exc).lower()
-            if "insufficient_quota" in msg or "quota" in msg:
-                return ProviderError("OpenAI API quota exhausted.", self.provider_slug, "quota_exhausted", 429, True)
-            return ProviderError("OpenAI rate limit reached.", self.provider_slug, "rate_limit", 429, True)
+            if "insufficient_quota" in msg or "exceeded your current quota" in msg or "billing" in msg:
+                return ProviderError(
+                    "OpenAI API quota exhausted or spending limit reached.",
+                    self.provider_slug,
+                    "quota_exhausted",
+                    429,
+                    True,
+                )
+            return ProviderError(
+                "OpenAI rate limit reached. Please retry shortly.",
+                self.provider_slug,
+                "rate_limit",
+                429,
+                True,
+            )
         if isinstance(exc, openai.NotFoundError):
             return ProviderError("Requested OpenAI model is unavailable.", self.provider_slug, "model_unavailable", 404, True)
         if isinstance(exc, (openai.APIConnectionError, openai.APITimeoutError)):

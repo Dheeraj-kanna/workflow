@@ -77,7 +77,34 @@ async def test_chat_streaming_fallback_and_usage(client: AsyncClient):
     assert "Hello " in s_resp.text
     assert "from OneSpace!" in s_resp.text
 
-    # 2. Rate-limit on OpenAI triggers automatic fallback to Gemini
+    # 2. Gemini 2.5 Flash routes strictly to GeminiAdapter (never OpenAI)
+    with patch("app.providers.gemini_adapter.GeminiAdapter.stream", side_effect=_mock_gemini_fallback_stream) as gem_mock:
+        g_resp = await client.post(
+            "/api/v1/chat/stream",
+            json={
+                "conversation_id": conv_id,
+                "prompt": "Route to Gemini",
+                "provider_slug": "gemini",
+                "model_id": "gemini-2.5-flash",
+            },
+        )
+    assert g_resp.status_code == 200
+    assert "Fallback Gemini reply." in g_resp.text
+    assert gem_mock.call_args.args[1].model_id == "gemini-2.5-flash"
+
+    # 3. With default auto_fallback_enabled=False, errors return original provider error without switching
+    with patch("app.providers.openai_adapter.OpenAIAdapter.stream", side_effect=_mock_openai_rate_limit):
+        no_fb_resp = await client.post(
+            "/api/v1/chat/stream",
+            json={"conversation_id": conv_id, "prompt": "Should not fallback", "provider_slug": "openai", "model_id": "gpt-4o"},
+        )
+    assert no_fb_resp.status_code == 200
+    assert '"type": "error"' in no_fb_resp.text
+    assert "[openai/gpt-4o] OpenAI rate limit reached." in no_fb_resp.text
+    assert '"type": "fallback"' not in no_fb_resp.text
+
+    # 4. Explicitly enable auto_fallback_enabled=True -> rate-limit triggers fallback to Gemini
+    await client.patch("/api/v1/users/me/settings", json={"auto_fallback_enabled": True})
     with (
         patch("app.providers.openai_adapter.OpenAIAdapter.stream", side_effect=_mock_openai_rate_limit),
         patch("app.providers.gemini_adapter.GeminiAdapter.stream", side_effect=_mock_gemini_fallback_stream),

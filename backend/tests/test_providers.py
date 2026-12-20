@@ -37,7 +37,7 @@ async def test_provider_connections_and_masking(client: AsyncClient):
     assert secret_key not in str(conn)
     assert conn["masked_key"] == "sk-t...3210"
 
-    # Invalid API key marks status=invalid
+    # Invalid API key is rejected with 400 and never saved as a successful connection
     with patch(
         "app.providers.gemini_adapter.GeminiAdapter.validate_connection",
         new=AsyncMock(return_value=(False, "Invalid Gemini API key.")),
@@ -46,8 +46,21 @@ async def test_provider_connections_and_masking(client: AsyncClient):
             "/api/v1/providers/connections",
             json={"provider_slug": "gemini", "api_key": "AIza-bad-key-1234", "validate_live": True},
         )
-    assert bad_resp.status_code == 201
-    assert bad_resp.json()["connection"]["status"] == "invalid"
+    assert bad_resp.status_code == 400
+    assert "Invalid Gemini API key." in bad_resp.json()["detail"]
+
+    # Reconnecting / updating an existing provider replaces the encrypted credential
+    new_key = "sk-test-updated-secret-key-55556666"
+    with patch(
+        "app.providers.openai_adapter.OpenAIAdapter.validate_connection",
+        new=AsyncMock(return_value=(True, None)),
+    ):
+        upd_resp = await client.post(
+            "/api/v1/providers/connections",
+            json={"provider_slug": "openai", "api_key": new_key, "validate_live": True},
+        )
+    assert upd_resp.status_code == 201
+    assert upd_resp.json()["connection"]["masked_key"] == "sk-t...6666"
 
     # Disconnect works
     del_resp = await client.delete(f"/api/v1/providers/connections/{conn['id']}")

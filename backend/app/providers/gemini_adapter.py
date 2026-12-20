@@ -34,8 +34,16 @@ class GeminiAdapter(BaseProviderAdapter):
             pager = await client.aio.models.list(config={"page_size": 50})
             models: list[DiscoveredModel] = []
             async for m in pager:
-                name = (m.name or "").replace("models/", "")
-                if "gemini" in name:
+                name = (m.name or "").removeprefix("models/")
+                actions = getattr(m, "supported_actions", None)
+                supports_generate = (
+                    True if not actions else ("generateContent" in actions)
+                )
+                if (
+                    "gemini" in name
+                    and supports_generate
+                    and not any(x in name for x in ("embedding", "aqa", "imagen", "veo", "-tts"))
+                ):
                     models.append(
                         DiscoveredModel(
                             model_id=name,
@@ -68,8 +76,9 @@ class GeminiAdapter(BaseProviderAdapter):
                 temperature=request.temperature,
                 max_output_tokens=request.max_tokens,
             )
+            model_name = request.model_id.removeprefix("models/")
             resp = await client.aio.models.generate_content(
-                model=request.model_id,
+                model=model_name,
                 contents=self._build_contents(request),
                 config=config,
             )
@@ -97,8 +106,9 @@ class GeminiAdapter(BaseProviderAdapter):
             input_tokens = 0
             output_tokens = 0
             cached_tokens = 0
+            model_name = request.model_id.removeprefix("models/")
             stream = await client.aio.models.generate_content_stream(
-                model=request.model_id,
+                model=model_name,
                 contents=self._build_contents(request),
                 config=config,
             )
@@ -126,12 +136,39 @@ class GeminiAdapter(BaseProviderAdapter):
         if isinstance(exc, genai_errors.APIError):
             code = getattr(exc, "code", None)
             msg = str(exc)
-            if code in (401, 403) or "API_KEY_INVALID" in msg:
-                return ProviderError("Invalid Gemini API key.", self.provider_slug, "auth_error", code, False)
+            lower = msg.lower()
+            if code in (401, 403) or "api_key_invalid" in lower or "permission_denied" in lower:
+                return ProviderError(
+                    "Invalid or unauthorized Gemini API key.",
+                    self.provider_slug,
+                    "auth_error",
+                    code or 401,
+                    False,
+                )
             if code == 429:
-                return ProviderError("Gemini rate limit or quota reached.", self.provider_slug, "rate_limit", 429, True)
+                if "quota" in lower or "resource_exhausted" in lower:
+                    return ProviderError(
+                        "Gemini API quota exhausted or billing limit reached.",
+                        self.provider_slug,
+                        "quota_exhausted",
+                        429,
+                        True,
+                    )
+                return ProviderError(
+                    "Gemini rate limit reached. Please retry shortly.",
+                    self.provider_slug,
+                    "rate_limit",
+                    429,
+                    True,
+                )
             if code == 404:
-                return ProviderError("Requested Gemini model is unavailable.", self.provider_slug, "model_unavailable", 404, True)
+                return ProviderError(
+                    f"Requested Gemini model is unavailable ({msg}).",
+                    self.provider_slug,
+                    "model_unavailable",
+                    404,
+                    True,
+                )
             if code and code >= 500:
                 return ProviderError("Gemini service error.", self.provider_slug, "outage", code, True)
             return ProviderError(f"Gemini API error: {msg}", self.provider_slug, "invalid_request", code, False)

@@ -189,6 +189,13 @@ async def stream_routed_chat(
 
         except ProviderError as err:
             duration_ms = int((time.monotonic() - start) * 1000)
+            if err.error_type == "auth_error":
+                conn = await get_user_connection_by_provider(db, user_id, active_provider)
+                if conn:
+                    conn.status = "invalid"
+                    conn.last_error = err.message
+                    await db.flush()
+
             await record_usage(
                 db,
                 user_id=user_id,
@@ -205,8 +212,8 @@ async def stream_routed_chat(
                 error_message=err.message,
             )
 
-            # Attempt fallback once if eligible and not already on fallback
-            if attempt == 0 and not full_text_parts:
+            # Attempt fallback only when explicitly enabled in user_settings
+            if attempt == 0 and not full_text_parts and user_settings.auto_fallback_enabled:
                 candidate = await select_fallback_candidate(
                     db,
                     user_id=user_id,
@@ -254,7 +261,7 @@ async def stream_routed_chat(
             yield {
                 "type": "error",
                 "error_type": err.error_type,
-                "message": err.message,
+                "message": f"[{active_provider}/{active_model}] {err.message}",
                 "partial_content": "".join(full_text_parts),
                 "provider": active_provider,
                 "model": active_model,

@@ -34,7 +34,9 @@ export default function ProvidersPage() {
   const [apiKey, setApiKey] = useState("");
   const [label, setLabel] = useState("Default");
   const [validateLive, setValidateLive] = useState(true);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(
+    null
+  );
 
   const { data: defsData } = useQuery({
     queryKey: ["providers"],
@@ -48,7 +50,7 @@ export default function ProvidersPage() {
 
   const connectMut = useMutation({
     mutationFn: () =>
-      apiFetch("/providers/connections", {
+      apiFetch<{ connection: Connection }>("/providers/connections", {
         method: "POST",
         body: JSON.stringify({
           provider_slug: selectedSlug,
@@ -57,18 +59,52 @@ export default function ProvidersPage() {
           validate_live: validateLive,
         }),
       }),
-    onSuccess: () => {
+    onSuccess: (res) => {
       setApiKey("");
-      setFeedback("Provider key encrypted and saved.");
+      if (res.connection.status === "connected") {
+        setFeedback({
+          type: "success",
+          text: `${res.connection.provider_name} key validated, encrypted, and connected.`,
+        });
+      } else {
+        setFeedback({
+          type: "error",
+          text: res.connection.last_error || "Provider validation failed.",
+        });
+      }
       qc.invalidateQueries({ queryKey: ["provider-connections"] });
     },
-    onError: (err) => setFeedback(err instanceof Error ? err.message : "Connection failed"),
+    onError: (err) =>
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Connection failed",
+      }),
   });
 
   const validateMut = useMutation({
     mutationFn: (id: string) =>
-      apiFetch(`/providers/connections/${id}/validate`, { method: "POST" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["provider-connections"] }),
+      apiFetch<{ connection: Connection }>(`/providers/connections/${id}/validate`, {
+        method: "POST",
+      }),
+    onSuccess: (res) => {
+      if (res.connection.status === "connected") {
+        setFeedback({
+          type: "success",
+          text: `${res.connection.provider_name} connection verified.`,
+        });
+      } else {
+        setFeedback({
+          type: "error",
+          text: res.connection.last_error || "Validation failed.",
+        });
+      }
+      qc.invalidateQueries({ queryKey: ["provider-connections"] });
+    },
+    onError: (err) =>
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Validation failed",
+      }),
   });
 
   const discoverMut = useMutation({
@@ -77,10 +113,14 @@ export default function ProvidersPage() {
         method: "POST",
       }),
     onSuccess: (res) => {
-      setFeedback(`Discovered ${res.discovered_count} models.`);
+      setFeedback({ type: "success", text: `Discovered ${res.discovered_count} models.` });
       qc.invalidateQueries({ queryKey: ["models"] });
     },
-    onError: (err) => setFeedback(err instanceof Error ? err.message : "Discovery failed"),
+    onError: (err) =>
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Discovery failed",
+      }),
   });
 
   const deleteMut = useMutation({
@@ -113,7 +153,13 @@ export default function ProvidersPage() {
         </div>
 
         {feedback && (
-          <p className="text-xs text-[var(--accent)]">{feedback}</p>
+          <p
+            className={`text-xs ${
+              feedback.type === "error" ? "text-red-400" : "text-emerald-400"
+            }`}
+          >
+            {feedback.text}
+          </p>
         )}
 
         <form
