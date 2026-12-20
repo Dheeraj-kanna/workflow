@@ -7,17 +7,22 @@ import {
   AlertTriangle,
   Check,
   Copy,
+  FileText,
   Layers,
   MessageSquarePlus,
+  Paperclip,
   RefreshCw,
+  RotateCcw,
   Search,
   Send,
   Square,
   Trash2,
+  X,
 } from "lucide-react";
-import { apiFetch, streamChat, StreamEvent } from "@/lib/api";
+import { API_BASE, apiFetch, getAuthToken, streamChat, StreamEvent } from "@/lib/api";
 import { Badge, Input } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { MarkdownMessage } from "@/components/chat/MarkdownMessage";
 import { useWorkspaceStore } from "@/store/workspace";
 
 interface Project {
@@ -75,7 +80,11 @@ function WorkspaceContent() {
   const [fallbackBanner, setFallbackBanner] = useState<string | null>(null);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [attachedFileIds, setAttachedFileIds] = useState<string[]>([]);
+  const [showAttachMenu, setShowAttachMenu] = useState(false);
+  const [uploadingFile, setUploadingFile] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const { data: projData } = useQuery({
     queryKey: ["projects"],
@@ -105,6 +114,15 @@ function WorkspaceContent() {
         `/conversations/${activeConversationId}`
       ),
     enabled: !!activeConversationId,
+  });
+
+  const { data: filesData } = useQuery({
+    queryKey: ["project-files", activeProjectId],
+    queryFn: () =>
+      apiFetch<{ files: { id: string; path: string; name: string }[] }>(
+        `/projects/${activeProjectId}/files`
+      ),
+    enabled: !!activeProjectId,
   });
 
   useEffect(() => {
@@ -176,6 +194,7 @@ function WorkspaceContent() {
           prompt: text,
           provider_slug: selectedProvider,
           model_id: selectedModel,
+          attached_file_ids: attachedFileIds.length > 0 ? attachedFileIds : undefined,
         },
         (ev: StreamEvent) => {
           if (ev.type === "context_prepared") {
@@ -214,7 +233,40 @@ function WorkspaceContent() {
     setTimeout(() => setCopiedId(null), 1500);
   }
 
+  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || !activeProjectId) return;
+    setUploadingFile(true);
+    setStreamError(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const token = getAuthToken();
+      const res = await fetch(`${API_BASE}/api/v1/projects/${activeProjectId}/files/upload`, {
+        method: "POST",
+        credentials: "include",
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        body: formData,
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d?.detail || "File upload failed.");
+      }
+      const data = await res.json();
+      if (data?.file?.id) {
+        setAttachedFileIds((prev) => (prev.includes(data.file.id) ? prev : [...prev, data.file.id]));
+      }
+      qc.invalidateQueries({ queryKey: ["project-files", activeProjectId] });
+    } catch (err) {
+      setStreamError(err instanceof Error ? err.message : "File upload failed.");
+    } finally {
+      setUploadingFile(false);
+      e.target.value = "";
+    }
+  }
+
   const projects = projData?.projects || [];
+  const projectFiles = filesData?.files || [];
   const models = modelsData?.models || [];
   const activeModelObj = models.find(
     (m) => m.provider_slug === selectedProvider && m.model_id === selectedModel
@@ -375,51 +427,84 @@ function WorkspaceContent() {
             </div>
           ) : (
             <>
-              {messages.map((m) => (
-                <div
-                  key={m.id}
-                  className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}
-                >
+              {messages.map((m, idx) => {
+                const prevUserMsg =
+                  m.role === "assistant"
+                    ? [...messages.slice(0, idx)].reverse().find((x) => x.role === "user")
+                    : undefined;
+                return (
                   <div
-                    className={`max-w-3xl rounded-xl px-4 py-3 text-sm whitespace-pre-wrap leading-relaxed ${
-                      m.role === "user"
-                        ? "bg-[var(--accent)] text-[var(--accent-fg)]"
-                        : "border border-[var(--border)] bg-[var(--surface)]"
-                    }`}
+                    key={m.id}
+                    className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}
                   >
-                    {m.content || (m.error_message ? `Error: ${m.error_message}` : "")}
-                  </div>
-                  <div className="mt-1 flex items-center gap-2 text-[11px] text-[var(--fg-muted)]">
-                    {m.provider_slug && (
-                      <span>
-                        {m.provider_slug}/{m.model_id}
-                      </span>
-                    )}
-                    {(m.input_tokens > 0 || m.output_tokens > 0) && (
-                      <span>
-                        · {m.input_tokens} in / {m.output_tokens} out
-                      </span>
-                    )}
-                    {m.role === "assistant" && m.content && (
-                      <button
-                        onClick={() => handleCopy(m.id, m.content)}
-                        className="hover:text-[var(--fg)] inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        {copiedId === m.id ? (
-                          <Check className="h-3 w-3 text-emerald-400" />
+                    <div
+                      className={`max-w-3xl rounded-xl px-4 py-3 text-sm leading-relaxed ${
+                        m.role === "user"
+                          ? "bg-[var(--accent)] text-[var(--accent-fg)] whitespace-pre-wrap"
+                          : "border border-[var(--border)] bg-[var(--surface)]"
+                      }`}
+                    >
+                      {m.role === "assistant" ? (
+                        m.content ? (
+                          <MarkdownMessage content={m.content} />
                         ) : (
-                          <Copy className="h-3 w-3" />
-                        )}
-                      </button>
-                    )}
+                          <span className="text-red-400">
+                            {m.error_message ? `Error: ${m.error_message}` : "Empty response"}
+                          </span>
+                        )
+                      ) : (
+                        m.content
+                      )}
+                    </div>
+                    <div className="mt-1 flex items-center gap-2 text-[11px] text-[var(--fg-muted)]">
+                      {m.provider_slug && (
+                        <span>
+                          {m.provider_slug}/{m.model_id}
+                        </span>
+                      )}
+                      {(m.input_tokens > 0 || m.output_tokens > 0) && (
+                        <span>
+                          · {m.input_tokens} in / {m.output_tokens} out
+                        </span>
+                      )}
+                      {m.role === "assistant" && m.content && (
+                        <button
+                          type="button"
+                          title="Copy response"
+                          onClick={() => handleCopy(m.id, m.content)}
+                          className="hover:text-[var(--fg)] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          {copiedId === m.id ? (
+                            <Check className="h-3 w-3 text-emerald-400" />
+                          ) : (
+                            <Copy className="h-3 w-3" />
+                          )}
+                        </button>
+                      )}
+                      {m.role === "assistant" && prevUserMsg && !isStreaming && (
+                        <button
+                          type="button"
+                          title="Regenerate with current model"
+                          onClick={() => handleSend(prevUserMsg.content)}
+                          className="hover:text-[var(--fg)] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          <span>{m.error_message ? "Retry" : "Regenerate"}</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
 
               {isStreaming && (
                 <div className="flex flex-col items-start">
-                  <div className="max-w-3xl rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm whitespace-pre-wrap leading-relaxed">
-                    {streamingText || "Thinking..."}
+                  <div className="max-w-3xl rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm leading-relaxed">
+                    {streamingText ? (
+                      <MarkdownMessage content={streamingText} />
+                    ) : (
+                      <span className="text-[var(--fg-muted)]">Thinking...</span>
+                    )}
                   </div>
                 </div>
               )}
@@ -428,14 +513,106 @@ function WorkspaceContent() {
         </div>
 
         {/* Input Composer */}
-        <div className="border-t border-[var(--border)] p-4 bg-[var(--surface)]/30">
+        <div className="border-t border-[var(--border)] p-4 bg-[var(--surface)]/30 space-y-2">
+          {attachedFileIds.length > 0 && (
+            <div className="mx-auto max-w-4xl flex flex-wrap gap-1.5">
+              {attachedFileIds.map((fid) => {
+                const f = projectFiles.find((x) => x.id === fid);
+                return (
+                  <span
+                    key={fid}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-0.5 text-[11px]"
+                  >
+                    <FileText className="h-3 w-3 text-[var(--fg-muted)]" />
+                    <span>{f?.path || fid}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAttachedFileIds((prev) => prev.filter((id) => id !== fid))
+                      }
+                      className="text-[var(--fg-muted)] hover:text-[var(--fg)] cursor-pointer"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                );
+              })}
+            </div>
+          )}
+
           <form
             onSubmit={(e) => {
               e.preventDefault();
               handleSend();
             }}
-            className="mx-auto max-w-4xl flex gap-2"
+            className="mx-auto max-w-4xl flex gap-2 relative"
           >
+            <input
+              ref={fileInputRef}
+              type="file"
+              className="hidden"
+              onChange={handleFileUpload}
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={!activeProjectId || isStreaming || uploadingFile}
+              onClick={() => setShowAttachMenu((v) => !v)}
+              title="Attach or upload project file"
+            >
+              <Paperclip className="h-4 w-4" />
+            </Button>
+
+            {showAttachMenu && (
+              <div className="absolute bottom-12 left-0 z-20 w-72 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2 shadow-xl space-y-1.5">
+                <div className="flex items-center justify-between px-2 py-1">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-muted)]">
+                    Project Files
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAttachMenu(false);
+                      fileInputRef.current?.click();
+                    }}
+                    className="text-[11px] underline hover:opacity-80 cursor-pointer"
+                  >
+                    + Upload File
+                  </button>
+                </div>
+                <div className="max-h-44 overflow-y-auto space-y-0.5">
+                  {projectFiles.length === 0 ? (
+                    <p className="px-2 py-2 text-xs text-[var(--fg-muted)]">
+                      No files in this project yet.
+                    </p>
+                  ) : (
+                    projectFiles.map((f) => {
+                      const selected = attachedFileIds.includes(f.id);
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => {
+                            setAttachedFileIds((prev) =>
+                              selected ? prev.filter((id) => id !== f.id) : [...prev, f.id]
+                            );
+                          }}
+                          className={`w-full flex items-center justify-between rounded-lg px-2 py-1.5 text-left text-xs cursor-pointer ${
+                            selected
+                              ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                              : "hover:bg-[var(--surface-elevated)]"
+                          }`}
+                        >
+                          <span className="truncate">{f.path}</span>
+                          {selected && <Check className="h-3 w-3 shrink-0" />}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+
             <Input
               placeholder="Ask anything in this project... (Switch models anytime above)"
               value={prompt}

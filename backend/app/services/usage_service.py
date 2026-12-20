@@ -87,6 +87,9 @@ async def get_usage_analytics(db: AsyncSession, user_id: str, days: int = 30) ->
     total_cost = round(sum(r.estimated_cost_usd for r in records), 6)
     total_requests = len(records)
     failed_requests = sum(1 for r in records if r.status == "failed")
+    rate_limited_requests = sum(
+        1 for r in records if r.error_code in ("rate_limit", "quota_exhausted")
+    )
 
     by_provider: dict[str, dict] = {}
     by_model: dict[str, dict] = {}
@@ -126,6 +129,7 @@ async def get_usage_analytics(db: AsyncSession, user_id: str, days: int = 30) ->
         "summary": {
             "total_requests": total_requests,
             "failed_requests": failed_requests,
+            "rate_limited_requests": rate_limited_requests,
             "total_input_tokens": total_input,
             "total_output_tokens": total_output,
             "total_tokens": total_input + total_output,
