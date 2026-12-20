@@ -18,6 +18,10 @@ class GoogleAuthRequest(BaseModel):
     credential: str = Field(min_length=10, max_length=8192)
 
 
+class OAuthExchangeRequest(BaseModel):
+    code: str = Field(min_length=10, max_length=4096)
+
+
 class UserSettingsOut(BaseModel):
     theme: str
     default_provider_slug: str | None

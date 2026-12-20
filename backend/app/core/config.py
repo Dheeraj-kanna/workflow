@@ -71,6 +71,17 @@ class Settings(BaseSettings):
         return sorted(origins)
 
     @property
+    def effective_google_redirect_uri(self) -> str:
+        default_local = "http://localhost:8000/api/v1/auth/google/callback"
+        configured = (self.GOOGLE_REDIRECT_URI or "").strip()
+        if configured and (
+            configured != default_local
+            or self.BACKEND_URL.rstrip("/") == "http://localhost:8000"
+        ):
+            return configured
+        return f"{self.BACKEND_URL.rstrip('/')}/api/v1/auth/google/callback"
+
+    @property
     def google_id_token_configured(self) -> bool:
         return bool(
             self.GOOGLE_CLIENT_ID

@@ -1,4 +1,5 @@
 import asyncio
+import hmac
 import json
 import secrets
 from urllib.parse import urlencode
@@ -8,15 +9,21 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token as google_id_token
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.rate_limit import auth_rate_limiter, rate_limit_dependency
-from app.core.security import create_session_token, generate_csrf_token
+from app.core.security import (
+    create_session_token,
+    create_short_lived_token,
+    generate_csrf_token,
+    verify_short_lived_token,
+)
 from app.models.user import User
-from app.schemas import GoogleAuthRequest, LoginRequest, RegisterRequest
+from app.schemas import GoogleAuthRequest, LoginRequest, OAuthExchangeRequest, RegisterRequest
 from app.services.auth_service import (
     authenticate_local_user,
     ensure_user_settings,
@@ -215,15 +222,16 @@ async def google_login():
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Google OAuth redirect flow is not configured on this server. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.",
         )
-    state = secrets.token_urlsafe(24)
+    nonce = secrets.token_urlsafe(24)
+    state = create_short_lived_token(nonce, purpose="oauth_state", ttl_seconds=600)
     params = urlencode(
         {
             "client_id": settings.GOOGLE_CLIENT_ID,
-            "redirect_uri": settings.GOOGLE_REDIRECT_URI,
+            "redirect_uri": settings.effective_google_redirect_uri,
             "response_type": "code",
             "scope": "openid email profile",
             "access_type": "offline",
-            "prompt": "consent",
+            "prompt": "select_account",
             "state": state,
         }
     )
@@ -235,6 +243,7 @@ async def google_login():
         samesite="lax",
         secure=settings.APP_ENV == "production",
         max_age=600,
+        path="/",
     )
     return resp
 
@@ -248,38 +257,50 @@ async def google_callback(
     db: AsyncSession = Depends(get_db),
 ):
     settings = get_settings()
+    frontend_url = settings.FRONTEND_URL.rstrip("/")
     if error or not code:
-        return RedirectResponse(url=f"{settings.FRONTEND_URL}/signin?error=google_auth_failed")
+        return RedirectResponse(url=f"{frontend_url}/signin?error=google_auth_failed")
 
     expected_state = request.cookies.get("oauth_state")
-    if not expected_state or expected_state != state:
-        return RedirectResponse(url=f"{settings.FRONTEND_URL}/signin?error=invalid_oauth_state")
+    if (
+        not expected_state
+        or not state
+        or not hmac.compare_digest(expected_state, state)
+        or not verify_short_lived_token(state, "oauth_state")
+    ):
+        return RedirectResponse(url=f"{frontend_url}/signin?error=invalid_oauth_state")
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        token_resp = await client.post(
-            "https://oauth2.googleapis.com/token",
-            data={
-                "code": code,
-                "client_id": settings.GOOGLE_CLIENT_ID,
-                "client_secret": settings.GOOGLE_CLIENT_SECRET,
-                "redirect_uri": settings.GOOGLE_REDIRECT_URI,
-                "grant_type": "authorization_code",
-            },
-        )
-        if token_resp.status_code != 200:
-            return RedirectResponse(url=f"{settings.FRONTEND_URL}/signin?error=google_token_error")
-        tokens = token_resp.json()
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            token_resp = await client.post(
+                "https://oauth2.googleapis.com/token",
+                data={
+                    "code": code,
+                    "client_id": settings.GOOGLE_CLIENT_ID,
+                    "client_secret": settings.GOOGLE_CLIENT_SECRET,
+                    "redirect_uri": settings.effective_google_redirect_uri,
+                    "grant_type": "authorization_code",
+                },
+            )
+            if token_resp.status_code != 200:
+                return RedirectResponse(url=f"{frontend_url}/signin?error=google_token_error")
+            tokens = token_resp.json()
+            access_token = tokens.get("access_token")
+            if not access_token:
+                return RedirectResponse(url=f"{frontend_url}/signin?error=google_token_error")
 
-        userinfo_resp = await client.get(
-            "https://www.googleapis.com/oauth2/v3/userinfo",
-            headers={"Authorization": f"Bearer {tokens['access_token']}"},
-        )
-        if userinfo_resp.status_code != 200:
-            return RedirectResponse(url=f"{settings.FRONTEND_URL}/signin?error=google_userinfo_error")
-        profile = userinfo_resp.json()
+            userinfo_resp = await client.get(
+                "https://www.googleapis.com/oauth2/v3/userinfo",
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+            if userinfo_resp.status_code != 200:
+                return RedirectResponse(url=f"{frontend_url}/signin?error=google_userinfo_error")
+            profile = userinfo_resp.json()
+    except httpx.HTTPError:
+        return RedirectResponse(url=f"{frontend_url}/signin?error=google_token_error")
 
     if not profile.get("email") or not profile.get("sub") or profile.get("email_verified") is False:
-        return RedirectResponse(url=f"{settings.FRONTEND_URL}/signin?error=google_email_unverified")
+        return RedirectResponse(url=f"{frontend_url}/signin?error=google_email_unverified")
 
     try:
         user = await upsert_google_user(
@@ -290,8 +311,48 @@ async def google_callback(
             avatar_url=profile.get("picture"),
         )
     except ValueError:
-        return RedirectResponse(url=f"{settings.FRONTEND_URL}/signin?error=account_inactive")
-    redirect = RedirectResponse(url=f"{settings.FRONTEND_URL}/dashboard")
+        return RedirectResponse(url=f"{frontend_url}/signin?error=account_inactive")
+
+    exchange_code = create_short_lived_token(
+        user.id, purpose="oauth_exchange", ttl_seconds=60, extra={"email": user.email}
+    )
+    redirect = RedirectResponse(
+        url=f"{frontend_url}/auth/callback?{urlencode({'code': exchange_code})}"
+    )
     _set_session_cookie(redirect, user)
-    redirect.delete_cookie("oauth_state")
+    redirect.delete_cookie(
+        "oauth_state",
+        path="/",
+        samesite="lax",
+        secure=settings.APP_ENV == "production",
+    )
     return redirect
+
+
+@router.post(
+    "/oauth/exchange", dependencies=[Depends(rate_limit_dependency(auth_rate_limiter))]
+)
+async def exchange_oauth_code(
+    body: OAuthExchangeRequest, response: Response, db: AsyncSession = Depends(get_db)
+):
+    """Exchange a short-lived OAuth callback code for a session cookie and access token."""
+    payload = verify_short_lived_token(body.code, "oauth_exchange")
+    if not payload or "sub" not in payload:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired OAuth exchange code.",
+        )
+
+    res = await db.execute(
+        select(User).where(User.id == payload["sub"], User.is_active.is_(True))
+    )
+    user = res.scalar_one_or_none()
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User not found or inactive.",
+        )
+
+    user_settings = await ensure_user_settings(db, user.id)
+    token = _set_session_cookie(response, user)
+    return {"user": _serialize_user(user, user_settings), "access_token": token}

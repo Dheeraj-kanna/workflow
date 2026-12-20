@@ -83,5 +83,31 @@ def decode_session_token(token: str) -> dict[str, Any] | None:
         return None
 
 
+def create_short_lived_token(
+    subject: str, purpose: str, ttl_seconds: int = 60, extra: dict[str, Any] | None = None
+) -> str:
+    """Create a short-lived signed JWT for OAuth state or one-step code exchange."""
+    settings = get_settings()
+    now = datetime.now(UTC)
+    payload: dict[str, Any] = {
+        "sub": subject,
+        "purpose": purpose,
+        "iat": now,
+        "exp": now + timedelta(seconds=ttl_seconds),
+        "jti": secrets.token_urlsafe(16),
+    }
+    if extra:
+        payload.update(extra)
+    return jwt.encode(payload, settings.SECRET_KEY, algorithm="HS256")
+
+
+def verify_short_lived_token(token: str, expected_purpose: str) -> dict[str, Any] | None:
+    """Verify a short-lived JWT and ensure its purpose matches."""
+    payload = decode_session_token(token)
+    if not payload or payload.get("purpose") != expected_purpose:
+        return None
+    return payload
+
+
 def generate_csrf_token() -> str:
     return secrets.token_urlsafe(32)

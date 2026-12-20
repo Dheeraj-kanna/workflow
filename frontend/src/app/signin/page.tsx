@@ -227,7 +227,19 @@ function SignInForm() {
 
         {/* Google OAuth Button */}
         <div>
-          {googleClientId ? (
+          {authConfig === null || authConfig.google_redirect_enabled ? (
+            <a href={`${API_BASE}/api/v1/auth/google/login`} className="block">
+              <Button variant="secondary" className="w-full" type="button">
+                <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"
+                  />
+                </svg>
+                Continue with Google
+              </Button>
+            </a>
+          ) : googleClientId ? (
             <>
               <Script
                 src="https://accounts.google.com/gsi/client"
@@ -242,49 +254,22 @@ function SignInForm() {
                   aria-label="Continue with Google"
                 />
                 {!gsiReady && (
-                  <a
-                    href={
-                      authConfig?.google_redirect_enabled !== false
-                        ? `${API_BASE}/api/v1/auth/google/login`
-                        : "#"
-                    }
-                    className="block w-full"
-                  >
-                    <Button variant="secondary" className="w-full" type="button">
-                      <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
-                        <path
-                          fill="currentColor"
-                          d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"
-                        />
-                      </svg>
-                      Continue with Google
-                    </Button>
-                  </a>
+                  <Button variant="secondary" className="w-full" type="button" disabled>
+                    Loading Google Sign-In...
+                  </Button>
                 )}
                 {googleLoading && (
                   <p className="text-xs text-[var(--fg-muted)]">Verifying Google account...</p>
                 )}
               </div>
             </>
-          ) : authConfig === null || authConfig.google_redirect_enabled ? (
-            <a href={`${API_BASE}/api/v1/auth/google/login`} className="block">
-              <Button variant="secondary" className="w-full" type="button">
-                <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    fill="currentColor"
-                    d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"
-                  />
-                </svg>
-                Continue with Google
-              </Button>
-            </a>
           ) : (
             <div className="rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3 text-xs text-[var(--fg-muted)]">
               <p className="font-medium text-[var(--fg)]">Google OAuth (Unconfigured)</p>
               <p className="mt-0.5">
-                Set <code className="font-mono">NEXT_PUBLIC_GOOGLE_CLIENT_ID</code> in frontend
-                and <code className="font-mono">GOOGLE_CLIENT_ID</code> in backend to enable
-                Google Sign-In.
+                Set <code className="font-mono">GOOGLE_CLIENT_ID</code> and{" "}
+                <code className="font-mono">GOOGLE_CLIENT_SECRET</code> in backend environment
+                variables to enable Google Sign-In.
               </p>
             </div>
           )}
